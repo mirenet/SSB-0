@@ -664,16 +664,11 @@
         const STATUS_RED = "#D94242";
         const CONFIG_STORAGE_KEY = "appConfigText";
         const CONFIG_INIT_KEY = "appConfigInitialized";
-        const ICON_DEBOUNCE_MS = 3000;
         const DEFAULT_ICON_SVG = `<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>`;
 
         let selectedApkName = "assets/skeleton.apk";
         let importedApkBase64 = "";
         let selectedIconBase64 = "";
-        let manualIconSelected = false;
-        let lastFetchedDomain = "";
-        let isFetchingIcon = false;
-        let iconFetchTimer = null;
         let maxPackageLength = null;
         let maxLabelLength = null;
         let skeletonConfigText = "";
@@ -722,15 +717,8 @@
             btn.style.boxShadow = active && dataUrl ? "0 0 0 0.6px #CBD868" : "0 0 0 0.6px #555555";
         }
 
-        function applyAutoIcon(dataUrl) {
-            if (manualIconSelected) return;
-            selectedIconBase64 = dataUrl;
-            setIconPreview(selectedIconBase64, true);
-        }
-
         function clearIconPreview() {
             selectedIconBase64 = "";
-            manualIconSelected = false;
             setIconPreview("", false);
         }
 
@@ -788,150 +776,6 @@
                 }
             }
             return pkgInput.value;
-        }
-
-        function extractValidDomain(rawUrl) {
-            let val = (rawUrl || "").trim();
-            if (!val || /\s/.test(val) || val.endsWith(".")) return "";
-            if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(val)) {
-                val = "https://" + val;
-            }
-            try {
-                const parsed = new URL(val);
-                if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
-                const host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
-                const parts = host.split(".");
-                if (parts.length < 2) return "";
-                const labelRegex = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-                if (!parts.every((part) => labelRegex.test(part)) || !/^[a-z]{2,24}$/.test(parts[parts.length - 1])) {
-                    return "";
-                }
-                return host;
-            } catch {
-                return "";
-            }
-        }
-
-        function scheduleIconFetch(rawUrl) {
-            if (iconFetchTimer) {
-                clearTimeout(iconFetchTimer);
-                iconFetchTimer = null;
-            }
-            if (manualIconSelected) return;
-            const domain = extractValidDomain(rawUrl);
-            if (!domain || (domain === lastFetchedDomain && selectedIconBase64)) return;
-            iconFetchTimer = setTimeout(() => triggerIconFetch(rawUrl), ICON_DEBOUNCE_MS);
-        }
-
-        function blobToDataUrl(blob) {
-            return new Promise((resolve, reject) => {
-                const r = new FileReader();
-                r.onload = () => resolve(r.result);
-                r.onerror = reject;
-                r.readAsDataURL(blob);
-            });
-        }
-
-        function getImageSize(dataUrl) {
-            return new Promise((resolve) => {
-                const img = new Image();
-                img.onload = () => resolve({ ok: true, width: img.naturalWidth || 1, height: img.naturalHeight || 1 });
-                img.onerror = () => resolve({ ok: false, width: 0, height: 0 });
-                img.src = dataUrl;
-            });
-        }
-
-        async function fetchImageCandidate(url) {
-            try {
-                const res = await fetch(url);
-                if (res.ok) {
-                    const blob = await res.blob();
-                    if (blob && blob.size > 0) {
-                        const dataUrl = await blobToDataUrl(blob);
-                        const dims = await getImageSize(dataUrl);
-                        if (dims.ok && dims.width > 0 && dims.height > 0 && typeof dataUrl === "string" && dataUrl.startsWith("data:")) {
-                            return { dataUrl, width: dims.width, height: dims.height };
-                        }
-                    }
-                }
-            } catch {}
-
-            return new Promise((resolve) => {
-                const img = new Image();
-                img.onload = () => {
-                    const w = img.naturalWidth || 1;
-                    const h = img.naturalHeight || 1;
-                    try {
-                        const canvas = document.createElement("canvas");
-                        canvas.width = w;
-                        canvas.height = h;
-                        canvas.getContext("2d").drawImage(img, 0, 0, w, h);
-                        resolve({ dataUrl: canvas.toDataURL("image/png"), width: w, height: h });
-                    } catch {
-                        resolve({ dataUrl: url, width: w, height: h });
-                    }
-                };
-                img.onerror = () => resolve(null);
-                img.src = url;
-            });
-        }
-
-        async function tryCandidates(urls, sourceLabel) {
-            for (const url of urls) {
-                if (manualIconSelected) return false;
-                const found = await fetchImageCandidate(url);
-                if (found && typeof found.dataUrl === "string") {
-                    applyAutoIcon(found.dataUrl);
-                    appendLog(`[INFO] Icon (${found.width}x${found.height}) loaded from ${sourceLabel}.`);
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        async function triggerIconFetch(rawUrl) {
-            if (manualIconSelected || isFetchingIcon) return;
-
-            const domain = extractValidDomain(rawUrl);
-            if (!domain) return;
-            if (domain === lastFetchedDomain && selectedIconBase64) return;
-
-            isFetchingIcon = true;
-            lastFetchedDomain = domain;
-            appendLog(`[INFO] Fetching icon for ${domain}...`);
-
-            const enc = encodeURIComponent(domain);
-
-            const googleUrls = [
-                `https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://${enc}&size=256`,
-                `https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://${enc}&size=256`,
-                `https://www.google.com/s2/favicons?domain=${enc}&sz=256`
-            ];
-
-            const runUrls = [
-                `https://favicon.run/favicon?domain=${enc}&sz=256`
-            ];
-
-            const imUrls = [
-                `https://a.favicon.im/${enc}?larger=true`,
-                `https://a.favicon.im/${enc}`
-            ];
-
-            const nativeUrls = [
-                `https://${domain}/favicon.ico`,
-                `http://${domain}/favicon.ico`
-            ];
-
-            try {
-                if (await tryCandidates(googleUrls, "Google")) return;
-                if (await tryCandidates(runUrls, "favicon.run")) return;
-                if (await tryCandidates(imUrls, "a.favicon.im")) return;
-                if (await tryCandidates(nativeUrls, "native /favicon.ico")) return;
-
-                appendLog(`[WARN] No auto icon found for ${domain}, select manually if needed.`);
-            } finally {
-                isFetchingIcon = false;
-            }
         }
 
         function applyLimits(pkgLen, labelLen) {
@@ -994,14 +838,8 @@
                 nameInput.addEventListener('paste', () => setTimeout(enforceInputLimits, 0));
             }
             if (urlInput) {
-                urlInput.addEventListener('input', () => {
-                    normalizeUrlInput(false);
-                    scheduleIconFetch(urlInput.value);
-                });
-                urlInput.addEventListener('paste', () => setTimeout(() => {
-                    normalizeUrlInput(false);
-                    scheduleIconFetch(urlInput.value);
-                }, 0));
+                urlInput.addEventListener('input', () => normalizeUrlInput(false));
+                urlInput.addEventListener('paste', () => setTimeout(() => normalizeUrlInput(false), 0));
             }
 
             if (localStorage.getItem('sdkMin')) {
@@ -1011,6 +849,7 @@
                 document.getElementById('sdkMax').value = localStorage.getItem('sdkMax');
             }
 
+            // Poziva se samo ako još nije upisana inicijalna kopija iz skeleton.apk u localStorage
             const alreadyInitialized = localStorage.getItem(CONFIG_INIT_KEY) === "true"
                 && typeof localStorage.getItem(CONFIG_STORAGE_KEY) === "string"
                 && localStorage.getItem(CONFIG_STORAGE_KEY).trim().length > 0;
@@ -1047,6 +886,7 @@
             }
         });
 
+        // Prvi argument može biti broj karaktera labela (npr. 3) ili string labela; drugi je packageName.
         function setApkMetadata(labelInfo, packageName) {
             let pkgLen = null;
             let lblLen = null;
@@ -1064,6 +904,7 @@
             applyLimits(pkgLen, lblLen);
         }
 
+        // Poziva MainActivity kada učita appConfig.js iz skeleton.apk
         function setDefaultConfigContent(configText) {
             if (typeof configText !== "string" || configText.trim().length === 0) return;
             skeletonConfigText = configText;
@@ -1132,18 +973,12 @@
         };
 
         function previewIcon(event) {
-            if (iconFetchTimer) {
-                clearTimeout(iconFetchTimer);
-                iconFetchTimer = null;
-            }
             const file = event.target.files[0];
             if (file) {
                 const reader = new FileReader();
                 reader.onload = function(e) {
-                    manualIconSelected = true;
                     selectedIconBase64 = e.target.result || "";
                     setIconPreview(selectedIconBase64, true);
-                    appendLog(`[INFO] Manual icon selected (${file.name || "device file"}).`);
                 };
                 reader.readAsDataURL(file);
             }
@@ -1168,10 +1003,6 @@
         }
 
         function startBuild() {
-            if (iconFetchTimer) {
-                clearTimeout(iconFetchTimer);
-                iconFetchTimer = null;
-            }
             normalizeUrlInput(false);
             syncUrlIntoConfigTextarea();
             enforceInputLimits();
@@ -1216,17 +1047,10 @@
         }
 
         function resetBuild() {
-            if (iconFetchTimer) {
-                clearTimeout(iconFetchTimer);
-                iconFetchTimer = null;
-            }
-
             const installBtn = document.getElementById('installBtn');
 
             selectedApkName = "assets/skeleton.apk";
             importedApkBase64 = "";
-            lastFetchedDomain = "";
-            isFetchingIcon = false;
 
             ['appName', 'appPackage', 'appUrl', 'sdkMin', 'sdkMax'].forEach((id) => {
                 document.getElementById(id).value = "";
