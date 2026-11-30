@@ -4,11 +4,7 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -40,8 +36,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.math.BigInteger;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyFactory;
 import java.security.KeyPair;
@@ -52,10 +46,8 @@ import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
-import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
@@ -75,45 +67,6 @@ public class MainActivity extends AppCompatActivity {
     private static final String CACHED_IMPORTED_APK_NAME = "imported_source.apk";
     private static final String KEY_FILE_NAME = "ssb_signer_key.pk8";
     private static final String CERT_FILE_NAME = "ssb_signer_cert.der";
-
-    private static final int ADAPTIVE_CANVAS_SIZE = 720;
-
-    // Podesivi parametri detekcije oblika i jednolične ivice
-    private static final float BORDER_UNIFORM_THRESHOLD = 0.70f; // 60% - 80% preporučeno
-    private static final int BORDER_COLOR_TOLERANCE = 40;        // tolerancija nijanse (RGB distanca)
-    private static final int ALPHA_SOFT_TRIM_THRESHOLD = 16;     // prvi trim (do prvog piksela sa svih strana)
-    private static final int ALPHA_SOLID_TRIM_THRESHOLD = 210;   // drugi trim (čvršći rub za proveru kruga)
-    private static final int ALPHA_BORDER_SAMPLE_MIN = 220;      // ignoriši anti-alias/poluprovidne ivice
-
-    private static final float ELEMENT_TRANSPARENT_MIN = 0.25f;  // >= 25% providnih piksela u celoj slici
-
-    private static final float SAFE_UNIFORM_RATIO = 0.64f;       // bezbedna zona kad postoji pozadina/okvir
-    private static final float SAFE_ELEMENT_RATIO = 0.42f;       // 0.40f - 0.48f sigurna zona za nepravilan objekat na pozadini
-    private static final float SAFE_NON_UNIFORM_RATIO = 0.66f;   // 0.48f - 0.66f - 0.78f postojeci režim kad ivica nije jednolična
-
-    private static final int DEFAULT_BG_COLOR = Color.parseColor("#121212");
-    private static final int FALLBACK_LIGHT_BG = Color.WHITE;
-    private static final int FALLBACK_DARK_BG = Color.parseColor("#121212");
-
-    private enum IconShape {
-        CIRCLE,
-        SQUARE,
-        RECTANGLE
-    }
-
-    private static class IconRenderPlan {
-        final byte[] foregroundBytes;
-        final int backgroundColor;
-        final float scaleRatio;
-        final String summaryLog;
-
-        IconRenderPlan(byte[] foregroundBytes, int backgroundColor, float scaleRatio, String summaryLog) {
-            this.foregroundBytes = foregroundBytes;
-            this.backgroundColor = backgroundColor;
-            this.scaleRatio = scaleRatio;
-            this.summaryLog = summaryLog;
-        }
-    }
 
     private static final String FALLBACK_CONFIG =
             "const config = {\n" +
@@ -252,11 +205,15 @@ public class MainActivity extends AppCompatActivity {
         for (String text : candidates) {
             Matcher mPerm = Pattern.compile("([a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+)\\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
                     .matcher(text);
-            if (mPerm.find()) return mPerm.group(1);
+            if (mPerm.find()) {
+                return mPerm.group(1);
+            }
 
             Matcher mAuth = Pattern.compile("([a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+)\\.androidx-startup")
                     .matcher(text);
-            if (mAuth.find()) return mAuth.group(1);
+            if (mAuth.find()) {
+                return mAuth.group(1);
+            }
         }
         return null;
     }
@@ -266,11 +223,15 @@ public class MainActivity extends AppCompatActivity {
 
         String utf16 = new String(manifestBytes, StandardCharsets.UTF_16LE);
         String found16 = extractPrefixedToken(utf16, "dowpcnso");
-        if (found16 != null && !found16.isEmpty()) return found16;
+        if (found16 != null && !found16.isEmpty()) {
+            return found16;
+        }
 
         String utf8 = new String(manifestBytes, StandardCharsets.UTF_8);
         String found8 = extractPrefixedToken(utf8, "dowpcnso");
-        if (found8 != null && !found8.isEmpty()) return found8;
+        if (found8 != null && !found8.isEmpty()) {
+            return found8;
+        }
 
         return null;
     }
@@ -368,7 +329,9 @@ public class MainActivity extends AppCompatActivity {
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
             int chBytes = String.valueOf(ch).getBytes(StandardCharsets.UTF_8).length;
-            if (currentBytes + chBytes > targetLen) break;
+            if (currentBytes + chBytes > targetLen) {
+                break;
+            }
             sb.append(ch);
             currentBytes += chBytes;
         }
@@ -402,7 +365,9 @@ public class MainActivity extends AppCompatActivity {
             String cleanLabel = appName != null ? appName.trim() : "";
 
             File workDir = new File(getCacheDir(), "local_build");
-            if (workDir.exists()) deleteRecursive(workDir);
+            if (workDir.exists()) {
+                deleteRecursive(workDir);
+            }
             //noinspection ResultOfMethodCallIgnored
             workDir.mkdirs();
 
@@ -429,16 +394,7 @@ public class MainActivity extends AppCompatActivity {
 
             if (buildCancelled) return;
 
-            byte[] rawIconBytes = decodeRawIconBytes(iconBase64);
-            IconRenderPlan iconPlan = createIconRenderPlan(rawIconBytes);
-            if (iconPlan != null && iconPlan.summaryLog != null) {
-                logToUi(iconPlan.summaryLog);
-            }
-
-            byte[] mipmapIconBytes = iconPlan != null ? iconPlan.foregroundBytes : null;
-            byte[] logoIconBytes = iconPlan != null ? iconPlan.foregroundBytes : null;
-            int bgColor = iconPlan != null ? iconPlan.backgroundColor : DEFAULT_BG_COLOR;
-            byte[] backIconBytes = renderBackgroundForCanvas(bgColor);
+            byte[] iconBytes = decodeBase64Image(iconBase64);
             byte[] configBytes = buildFinalConfigBytes(configContent, startUrl, sourceApk);
 
             logToUi("[INFO] Updating AndroidManifest.xml, appConfig.js and icons..");
@@ -446,9 +402,7 @@ public class MainActivity extends AppCompatActivity {
                     sourceApk,
                     rawPackagedApk,
                     configBytes,
-                    mipmapIconBytes,
-                    logoIconBytes,
-                    backIconBytes,
+                    iconBytes,
                     oldPackage,
                     effectivePkg,
                     currentLabel,
@@ -471,494 +425,9 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
             Log.e(TAG, "Build/Sign failed", e);
-            setErrorUi(buildDetailedErrorMessage(e));
+            String msg = buildDetailedErrorMessage(e);
+            setErrorUi(msg);
         }
-    }
-
-    private IconRenderPlan createIconRenderPlan(byte[] raw) {
-        if (raw == null || raw.length == 0) {
-            return null;
-        }
-
-        BitmapFactory.Options opts = new BitmapFactory.Options();
-        opts.inPremultiplied = true;
-        Bitmap decoded = BitmapFactory.decodeByteArray(raw, 0, raw.length, opts);
-        if (decoded == null || decoded.isRecycled() || decoded.getWidth() <= 0 || decoded.getHeight() <= 0) {
-            if (decoded != null && !decoded.isRecycled()) decoded.recycle();
-            return new IconRenderPlan(raw, DEFAULT_BG_COLOR, SAFE_NON_UNIFORM_RATIO,
-                    "[WARN] Icon decode fallback, keeping raw bytes.");
-        }
-
-        Bitmap firstTrimmed = null;
-        Bitmap candidateCircle = null;
-
-        try {
-            // 1. Prvi trim: odsecanje viška providnih ivica
-            Rect firstBounds = findAlphaBounds(decoded, ALPHA_SOFT_TRIM_THRESHOLD);
-            firstTrimmed = cropSafe(decoded, firstBounds);
-            Bitmap workingBitmap = firstTrimmed;
-
-            int fw = workingBitmap.getWidth();
-            int fh = workingBitmap.getHeight();
-            float aspect = (float) Math.max(fw, fh) / Math.max(1, Math.min(fw, fh));
-
-            IconShape shape;
-            BorderCheckResult borderResult = new BorderCheckResult(false, DEFAULT_BG_COLOR, 0f);
-            boolean isSparseElement = false;
-
-            // 2. Ako ima pun obod duž ivica -> kvadrat ili pravougaonik i merimo ivicu
-           /* if (hasSolidEdgeCoverage(workingBitmap, 0.15f)) {
-                shape = (aspect <= 1.15f) ? IconShape.SQUARE : IconShape.RECTANGLE;
-                borderResult = measureUniformBorder(workingBitmap);
-            } else {
-                // 3. Nije pun kvadrat/pravougaonik -> proveravamo da li je pun krug
-                Rect secondBounds = findAlphaBounds(workingBitmap, ALPHA_SOLID_TRIM_THRESHOLD);
-                boolean matchedCircle = false;
-                if (secondBounds != null && secondBounds.width() >= 8 && secondBounds.height() >= 8) {
-                    candidateCircle = cropSafe(workingBitmap, secondBounds);
-                    if (looksLikeCircle(candidateCircle)) {
-                        matchedCircle = true;
-                        shape = IconShape.CIRCLE;
-                        workingBitmap = candidateCircle;
-                        borderResult = measureCircleBorder(workingBitmap);
-                    }
-                }
-
-                if (!matchedCircle) {
-                    // Nije ni pun krug -> proveravamo providnost cele slike
-                    shape = (aspect <= 1.15f) ? IconShape.SQUARE : IconShape.RECTANGLE;
-                    isSparseElement = isSparseEdgeTransparentElement(workingBitmap);
-                } else {
-                    shape = IconShape.CIRCLE;
-                }
-            }*/
-
-            
-            // 2. Prvo proveri da li je providan/nepravilan element; ako nije i ima čvrst obod -> kvadrat/pravougaonik
-            if (!isSparseEdgeTransparentElement(workingBitmap) && hasSolidEdgeCoverage(workingBitmap, 0.15f)) {
-                shape = (aspect <= 1.15f) ? IconShape.SQUARE : IconShape.RECTANGLE;
-                borderResult = measureUniformBorder(workingBitmap);
-            } else {
-                // 3. Proveravamo da li je pun krug
-                Rect secondBounds = findAlphaBounds(workingBitmap, ALPHA_SOLID_TRIM_THRESHOLD);
-                boolean matchedCircle = false;
-                if (secondBounds != null && secondBounds.width() >= 8 && secondBounds.height() >= 8) {
-                    candidateCircle = cropSafe(workingBitmap, secondBounds);
-                    if (looksLikeCircle(candidateCircle)) {
-                        matchedCircle = true;
-                        shape = IconShape.CIRCLE;
-                        workingBitmap = candidateCircle;
-                        borderResult = measureCircleBorder(workingBitmap);
-                    }
-                }
-
-                if (!matchedCircle) {
-                    // Nije ni pun krug -> providan/nepravilan element na kontrastnu podlogu
-                    shape = (aspect <= 1.15f) ? IconShape.SQUARE : IconShape.RECTANGLE;
-                    isSparseElement = isSparseEdgeTransparentElement(workingBitmap);
-                } else {
-                    shape = IconShape.CIRCLE;
-                }
-            }
-
-            
-
-
-            boolean uniformBorder = borderResult.uniform;
-            int chosenBg;
-            float chosenRatio;
-            String extraInfo = "";
-
-            if (uniformBorder) {
-                chosenBg = borderResult.color;
-                chosenRatio = SAFE_UNIFORM_RATIO;
-            } else if (isSparseElement) {
-                chosenBg = chooseContrastBackdrop(workingBitmap);
-                chosenRatio = SAFE_ELEMENT_RATIO;
-                extraInfo = " | transparent element -> contrast bg";
-            } else {
-                chosenBg = DEFAULT_BG_COLOR;
-                chosenRatio = SAFE_NON_UNIFORM_RATIO;
-            }
-
-            byte[] fgBytes = renderForegroundFromBitmap(workingBitmap, chosenRatio);
-
-            String logLine = String.format(
-                    Locale.US,
-                    "[INFO] Icon shape: %s | border uniform: %s (%.0f%%)%s | ratio: %.2f",
-                    shape.name(),
-                    uniformBorder ? "YES" : "NO",
-                    borderResult.matchRatio * 100f,
-                    extraInfo,
-                    chosenRatio
-            );
-
-            return new IconRenderPlan(fgBytes, chosenBg, chosenRatio, logLine);
-        } finally {
-            if (candidateCircle != null && candidateCircle != decoded && candidateCircle != firstTrimmed && !candidateCircle.isRecycled()) {
-                candidateCircle.recycle();
-            }
-            if (firstTrimmed != null && firstTrimmed != decoded && !firstTrimmed.isRecycled()) {
-                firstTrimmed.recycle();
-            }
-            if (!decoded.isRecycled()) {
-                decoded.recycle();
-            }
-        }
-    }
-
-    private Rect findAlphaBounds(Bitmap bmp, int alphaThreshold) {
-        if (bmp == null || bmp.isRecycled()) return null;
-        int w = bmp.getWidth();
-        int h = bmp.getHeight();
-        int[] pixels = new int[w * h];
-        bmp.getPixels(pixels, 0, w, 0, 0, w, h);
-
-        int left = w, top = h, right = -1, bottom = -1;
-        for (int y = 0; y < h; y++) {
-            int row = y * w;
-            for (int x = 0; x < w; x++) {
-                int alpha = (pixels[row + x] >>> 24) & 0xFF;
-                if (alpha > alphaThreshold) {
-                    if (x < left) left = x;
-                    if (x > right) right = x;
-                    if (y < top) top = y;
-                    if (y > bottom) bottom = y;
-                }
-            }
-        }
-
-        if (right < left || bottom < top) {
-            return new Rect(0, 0, w, h);
-        }
-        return new Rect(left, top, right + 1, bottom + 1);
-    }
-
-    private Bitmap cropSafe(Bitmap src, Rect bounds) {
-        if (src == null || src.isRecycled() || bounds == null) return src;
-        int x = Math.max(0, bounds.left);
-        int y = Math.max(0, bounds.top);
-        int w = Math.min(src.getWidth() - x, bounds.width());
-        int h = Math.min(src.getHeight() - y, bounds.height());
-        if (w <= 0 || h <= 0) return src;
-        if (x == 0 && y == 0 && w == src.getWidth() && h == src.getHeight()) return src;
-        return Bitmap.createBitmap(src, x, y, w, h);
-    }
-
-    private boolean looksLikeCircle(Bitmap bmp) {
-        if (bmp == null || bmp.isRecycled()) return false;
-        int w = bmp.getWidth();
-        int h = bmp.getHeight();
-        if (w < 12 || h < 12) return false;
-
-        float ratioWH = (float) Math.max(w, h) / Math.min(w, h);
-        if (ratioWH > 1.22f) return false;
-
-        int[] pixels = new int[w * h];
-        bmp.getPixels(pixels, 0, w, 0, 0, w, h);
-
-        int totalPixels = w * h;
-        int solidCount = 0;
-        for (int px : pixels) {
-            if (((px >>> 24) & 0xFF) >= ALPHA_SOLID_TRIM_THRESHOLD) {
-                solidCount++;
-            }
-        }
-
-        float fillRatio = (float) solidCount / totalPixels;
-        if (fillRatio < 0.62f || fillRatio > 0.88f) {
-            return false;
-        }
-
-        int cornerPatch = Math.max(2, Math.min(w, h) / 7);
-        int cornerSolid = 0;
-        int cornerTotal = 0;
-
-        int[][] cornerOrigins = new int[][]{
-                {0, 0},
-                {w - cornerPatch, 0},
-                {0, h - cornerPatch},
-                {w - cornerPatch, h - cornerPatch}
-        };
-
-        for (int[] origin : cornerOrigins) {
-            for (int dy = 0; dy < cornerPatch; dy++) {
-                for (int dx = 0; dx < cornerPatch; dx++) {
-                    int px = pixels[(origin[1] + dy) * w + (origin[0] + dx)];
-                    if (((px >>> 24) & 0xFF) >= ALPHA_SOLID_TRIM_THRESHOLD) {
-                        cornerSolid++;
-                    }
-                    cornerTotal++;
-                }
-            }
-        }
-
-        float cornerSolidRatio = cornerTotal > 0 ? (float) cornerSolid / cornerTotal : 1f;
-        return cornerSolidRatio <= 0.18f;
-    }
-
-    private boolean hasSolidEdgeCoverage(Bitmap bmp, float minSolidRatio) {
-        if (bmp == null || bmp.isRecycled() || bmp.getWidth() < 2 || bmp.getHeight() < 2) {
-            return false;
-        }
-        int w = bmp.getWidth();
-        int h = bmp.getHeight();
-        int[] pixels = new int[w * h];
-        bmp.getPixels(pixels, 0, w, 0, 0, w, h);
-
-        int stepX = Math.max(1, w / 64);
-        int stepY = Math.max(1, h / 64);
-        int total = 0;
-        int solid = 0;
-
-        for (int x = 0; x < w; x += stepX) {
-            if (((pixels[x] >>> 24) & 0xFF) >= ALPHA_BORDER_SAMPLE_MIN) solid++;
-            if (((pixels[(h - 1) * w + x] >>> 24) & 0xFF) >= ALPHA_BORDER_SAMPLE_MIN) solid++;
-            total += 2;
-        }
-        for (int y = 0; y < h; y += stepY) {
-            if (((pixels[y * w] >>> 24) & 0xFF) >= ALPHA_BORDER_SAMPLE_MIN) solid++;
-            if (((pixels[y * w + (w - 1)] >>> 24) & 0xFF) >= ALPHA_BORDER_SAMPLE_MIN) solid++;
-            total += 2;
-        }
-
-        return total > 0 && ((float) solid / total) >= minSolidRatio;
-    }
-
-    private static class BorderCheckResult {
-        final boolean uniform;
-        final int color;
-        final float matchRatio;
-
-        BorderCheckResult(boolean uniform, int color, float matchRatio) {
-            this.uniform = uniform;
-            this.color = color;
-            this.matchRatio = matchRatio;
-        }
-    }
-
-    private BorderCheckResult measureUniformBorder(Bitmap bmp) {
-        if (bmp == null || bmp.isRecycled() || bmp.getWidth() < 2 || bmp.getHeight() < 2) {
-            return new BorderCheckResult(false, DEFAULT_BG_COLOR, 0f);
-        }
-
-        int w = bmp.getWidth();
-        int h = bmp.getHeight();
-        int[] pixels = new int[w * h];
-        bmp.getPixels(pixels, 0, w, 0, 0, w, h);
-
-        int stepX = Math.max(1, w / 64);
-        int stepY = Math.max(1, h / 64);
-        List<Integer> samples = new ArrayList<>();
-
-        for (int x = 0; x < w; x += stepX) {
-            addSolidSample(samples, pixels[x]);
-            addSolidSample(samples, pixels[(h - 1) * w + x]);
-        }
-        for (int y = 0; y < h; y += stepY) {
-            addSolidSample(samples, pixels[y * w]);
-            addSolidSample(samples, pixels[y * w + (w - 1)]);
-        }
-
-        if (samples.size() < 8) {
-            return new BorderCheckResult(false, DEFAULT_BG_COLOR, 0f);
-        }
-
-        int bestColor = samples.get(0);
-        int bestMatches = 0;
-        int thresholdSq = BORDER_COLOR_TOLERANCE * BORDER_COLOR_TOLERANCE;
-
-        for (int candidate : samples) {
-            int r1 = Color.red(candidate);
-            int g1 = Color.green(candidate);
-            int b1 = Color.blue(candidate);
-            int matches = 0;
-
-            for (int s : samples) {
-                int dr = r1 - Color.red(s);
-                int dg = g1 - Color.green(s);
-                int db = b1 - Color.blue(s);
-                if (dr * dr + dg * dg + db * db <= thresholdSq) {
-                    matches++;
-                }
-            }
-
-            if (matches > bestMatches) {
-                bestMatches = matches;
-                bestColor = candidate;
-            }
-        }
-
-        float ratio = (float) bestMatches / samples.size();
-        return new BorderCheckResult(ratio >= BORDER_UNIFORM_THRESHOLD, bestColor, ratio);
-    }
-
-    private BorderCheckResult measureCircleBorder(Bitmap bmp) {
-        if (bmp == null || bmp.isRecycled() || bmp.getWidth() < 4 || bmp.getHeight() < 4) {
-            return new BorderCheckResult(false, DEFAULT_BG_COLOR, 0f);
-        }
-
-        int w = bmp.getWidth();
-        int h = bmp.getHeight();
-        int[] pixels = new int[w * h];
-        bmp.getPixels(pixels, 0, w, 0, 0, w, h);
-
-        int insetX = Math.max(1, w / 6);
-        int insetY = Math.max(1, h / 6);
-        int x0 = Math.min(w - 1, insetX);
-        int x1 = Math.max(x0, w - 1 - insetX);
-        int y0 = Math.min(h - 1, insetY);
-        int y1 = Math.max(y0, h - 1 - insetY);
-
-        int stepX = Math.max(1, (x1 - x0 + 1) / 64);
-        int stepY = Math.max(1, (y1 - y0 + 1) / 64);
-        List<Integer> samples = new ArrayList<>();
-
-        for (int x = x0; x <= x1; x += stepX) {
-            addSolidSample(samples, pixels[y0 * w + x]);
-            addSolidSample(samples, pixels[y1 * w + x]);
-        }
-        for (int y = y0; y <= y1; y += stepY) {
-            addSolidSample(samples, pixels[y * w + x0]);
-            addSolidSample(samples, pixels[y * w + x1]);
-        }
-
-        if (samples.size() < 8) {
-            return new BorderCheckResult(false, DEFAULT_BG_COLOR, 0f);
-        }
-
-        int bestColor = samples.get(0);
-        int bestMatches = 0;
-        int thresholdSq = BORDER_COLOR_TOLERANCE * BORDER_COLOR_TOLERANCE;
-
-        for (int candidate : samples) {
-            int r1 = Color.red(candidate);
-            int g1 = Color.green(candidate);
-            int b1 = Color.blue(candidate);
-            int matches = 0;
-
-            for (int s : samples) {
-                int dr = r1 - Color.red(s);
-                int dg = g1 - Color.green(s);
-                int db = b1 - Color.blue(s);
-                if (dr * dr + dg * dg + db * db <= thresholdSq) {
-                    matches++;
-                }
-            }
-
-            if (matches > bestMatches) {
-                bestMatches = matches;
-                bestColor = candidate;
-            }
-        }
-
-        float ratio = (float) bestMatches / samples.size();
-        return new BorderCheckResult(ratio >= BORDER_UNIFORM_THRESHOLD, bestColor, ratio);
-    }
-
-    private void addSolidSample(List<Integer> out, int px) {
-        int alpha = (px >>> 24) & 0xFF;
-        if (alpha >= ALPHA_BORDER_SAMPLE_MIN) {
-            out.add(Color.rgb(Color.red(px), Color.green(px), Color.blue(px)));
-        }
-    }
-
-    private boolean isSparseEdgeTransparentElement(Bitmap bmp) {
-        if (bmp == null || bmp.isRecycled()) return false;
-        int w = bmp.getWidth();
-        int h = bmp.getHeight();
-        if (w < 4 || h < 4) return false;
-
-        int[] pixels = new int[w * h];
-        bmp.getPixels(pixels, 0, w, 0, 0, w, h);
-
-        // Provera providnosti nad celom slikom
-        int transparentCount = 0;
-        for (int px : pixels) {
-            if (((px >>> 24) & 0xFF) < 64) {
-                transparentCount++;
-            }
-        }
-        float transparentRatio = (float) transparentCount / pixels.length;
-        return transparentRatio >= ELEMENT_TRANSPARENT_MIN;
-    }
-
-    private int chooseContrastBackdrop(Bitmap bmp) {
-        if (bmp == null || bmp.isRecycled()) return FALLBACK_LIGHT_BG;
-        int w = bmp.getWidth();
-        int h = bmp.getHeight();
-        int[] pixels = new int[w * h];
-        bmp.getPixels(pixels, 0, w, 0, 0, w, h);
-
-        long sumLuma = 0;
-        int count = 0;
-        int step = Math.max(1, (w * h) / 4096);
-
-        for (int i = 0; i < pixels.length; i += step) {
-            int px = pixels[i];
-            int alpha = (px >>> 24) & 0xFF;
-            if (alpha >= 128) {
-                double luma = 0.299 * Color.red(px) + 0.587 * Color.green(px) + 0.114 * Color.blue(px);
-                sumLuma += luma;
-                count++;
-            }
-        }
-
-        if (count == 0) return FALLBACK_LIGHT_BG;
-        double avgLuma = (double) sumLuma / count;
-        return avgLuma > 150.0 ? FALLBACK_DARK_BG : FALLBACK_LIGHT_BG;
-    }
-
-    private byte[] renderBackgroundForCanvas(int color) {
-        Bitmap bg = Bitmap.createBitmap(ADAPTIVE_CANVAS_SIZE, ADAPTIVE_CANVAS_SIZE, Bitmap.Config.ARGB_8888);
-        bg.eraseColor(color);
-        ByteArrayOutputStream pngOut = new ByteArrayOutputStream();
-        bg.compress(Bitmap.CompressFormat.PNG, 100, pngOut);
-        bg.recycle();
-        return pngOut.toByteArray();
-    }
-
-    private byte[] renderForegroundFromBitmap(Bitmap bmp, float safeRatio) {
-        if (bmp == null || bmp.isRecycled() || bmp.getWidth() <= 0 || bmp.getHeight() <= 0) return null;
-
-        int origW = bmp.getWidth();
-        int origH = bmp.getHeight();
-        int maxOrig = Math.max(origW, origH);
-        int minOrig = Math.min(origW, origH);
-
-        float aspect = (minOrig > 0) ? ((float) maxOrig / minOrig) : 1f;
-        float effectiveRatio = (aspect > 1.45f) ? Math.min(safeRatio, 0.58f) : safeRatio;
-        int targetBox = Math.round(ADAPTIVE_CANVAS_SIZE * effectiveRatio);
-
-        float scale = Math.min((float) targetBox / origW, (float) targetBox / origH);
-        if (maxOrig <= 48 && aspect <= 1.35f) {
-            int intMultiplier = Math.max(1, targetBox / Math.max(1, maxOrig));
-            scale = intMultiplier;
-        }
-
-        int drawW = Math.max(1, Math.round(origW * scale));
-        int drawH = Math.max(1, Math.round(origH * scale));
-        boolean smooth = maxOrig > 48;
-
-        Bitmap scaledBmp = (drawW == origW && drawH == origH)
-                ? bmp
-                : Bitmap.createScaledBitmap(bmp, drawW, drawH, smooth);
-
-        int left = (ADAPTIVE_CANVAS_SIZE - drawW) / 2;
-        int top = (ADAPTIVE_CANVAS_SIZE - drawH) / 2;
-
-        Bitmap outCanvas = Bitmap.createBitmap(ADAPTIVE_CANVAS_SIZE, ADAPTIVE_CANVAS_SIZE, Bitmap.Config.ARGB_8888);
-        outCanvas.eraseColor(Color.TRANSPARENT);
-        Canvas finalCanvas = new Canvas(outCanvas);
-        finalCanvas.drawBitmap(scaledBmp, left, top, null);
-
-        ByteArrayOutputStream pngOut = new ByteArrayOutputStream();
-        outCanvas.compress(Bitmap.CompressFormat.PNG, 100, pngOut);
-
-        if (scaledBmp != bmp && !scaledBmp.isRecycled()) scaledBmp.recycle();
-        outCanvas.recycle();
-
-        return pngOut.toByteArray();
     }
 
     private int parseSdkOrDefault(String sdkStr, int fallback) {
@@ -978,7 +447,9 @@ public class MainActivity extends AppCompatActivity {
             if (sb.length() > 0) sb.append(" -> ");
             String m = curr.getMessage();
             sb.append(curr.getClass().getSimpleName());
-            if (m != null && !m.trim().isEmpty()) sb.append(": ").append(m.trim());
+            if (m != null && !m.trim().isEmpty()) {
+                sb.append(": ").append(m.trim());
+            }
             curr = curr.getCause();
         }
         return sb.toString();
@@ -1147,22 +618,29 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private int replaceStringBothEncodings(byte[] data, String oldStr, String newStr) {
-        if (oldStr == null || newStr == null || oldStr.isEmpty() || newStr.isEmpty()) return 0;
+        if (oldStr == null || newStr == null || oldStr.isEmpty() || newStr.isEmpty()) {
+            return 0;
+        }
         int total = 0;
 
         byte[] oldUtf16 = oldStr.getBytes(StandardCharsets.UTF_16LE);
         byte[] newUtf16 = newStr.getBytes(StandardCharsets.UTF_16LE);
-        if (oldUtf16.length == newUtf16.length) total += replaceByteSequence(data, oldUtf16, newUtf16);
+        if (oldUtf16.length == newUtf16.length) {
+            total += replaceByteSequence(data, oldUtf16, newUtf16);
+        }
 
         byte[] oldUtf8 = oldStr.getBytes(StandardCharsets.UTF_8);
         byte[] newUtf8 = newStr.getBytes(StandardCharsets.UTF_8);
-        if (oldUtf8.length == newUtf8.length) total += replaceByteSequence(data, oldUtf8, newUtf8);
-
+        if (oldUtf8.length == newUtf8.length) {
+            total += replaceByteSequence(data, oldUtf8, newUtf8);
+        }
         return total;
     }
 
     private int replaceByteSequence(byte[] data, byte[] target, byte[] replacement) {
-        if (target.length == 0 || target.length != replacement.length || data.length < target.length) return 0;
+        if (target.length == 0 || target.length != replacement.length || data.length < target.length) {
+            return 0;
+        }
         int count = 0;
         for (int i = 0; i <= data.length - target.length; i++) {
             boolean match = true;
@@ -1196,37 +674,17 @@ public class MainActivity extends AppCompatActivity {
              FileOutputStream fos = new FileOutputStream(outFile)) {
             byte[] buf = new byte[8192];
             int len;
-            while ((len = is.read(buf)) != -1) fos.write(buf, 0, len);
+            while ((len = is.read(buf)) != -1) {
+                fos.write(buf, 0, len);
+            }
         }
         logToUi("[INFO] Copied assets/" + SKELETON_ASSET_NAME + " to cache.");
         return outFile;
     }
 
-    private byte[] decodeRawIconBytes(String iconBase64) {
-        if (iconBase64 == null || iconBase64.trim().isEmpty()) return null;
-        String trimmed = iconBase64.trim();
-
-        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-            HttpURLConnection conn = null;
-            try {
-                URL url = new URL(trimmed);
-                conn = (HttpURLConnection) url.openConnection();
-                conn.setConnectTimeout(8000);
-                conn.setReadTimeout(8000);
-                conn.setInstanceFollowRedirects(true);
-                conn.setRequestProperty("User-Agent", "Mozilla/5.0");
-                try (InputStream in = new BufferedInputStream(conn.getInputStream())) {
-                    return readStreamToBytes(in);
-                }
-            } catch (Exception e) {
-                Log.w(TAG, "Failed to download icon URL in MainActivity", e);
-                return null;
-            } finally {
-                if (conn != null) conn.disconnect();
-            }
-        }
-
-        String clean = trimmed.contains(",") ? trimmed.substring(trimmed.indexOf(",") + 1) : trimmed;
+    private byte[] decodeBase64Image(String iconBase64) {
+        if (iconBase64 == null || iconBase64.isEmpty()) return null;
+        String clean = iconBase64.contains(",") ? iconBase64.substring(iconBase64.indexOf(",") + 1) : iconBase64;
         try {
             return Base64.decode(clean, Base64.DEFAULT);
         } catch (IllegalArgumentException e) {
@@ -1269,9 +727,7 @@ public class MainActivity extends AppCompatActivity {
             File inApk,
             File outApk,
             byte[] configBytes,
-            byte[] mipmapIconBytes,
-            byte[] logoIconBytes,
-            byte[] backIconBytes,
+            byte[] iconBytes,
             String oldPkg,
             String newPkg,
             String oldLabel,
@@ -1326,26 +782,13 @@ public class MainActivity extends AppCompatActivity {
                 }
 
                 boolean isMipmapPng = name.startsWith("res/mipmap-") && lower.endsWith(".png");
-                boolean isLogoPng = name.startsWith("res/drawable") && lower.endsWith(".png") && lower.contains("/logo");
-                boolean isBackPng = name.startsWith("res/drawable") && lower.endsWith(".png") && lower.contains("/back");
+                boolean isTargetDrawablePng = name.startsWith("res/drawable")
+                        && lower.endsWith(".png")
+                        && (lower.contains("/logo") || lower.contains("/back"));
 
-                if (isMipmapPng && mipmapIconBytes != null) {
+                if (iconBytes != null && (isMipmapPng || isTargetDrawablePng)) {
                     int method = (entry.getMethod() == ZipEntry.STORED) ? ZipEntry.STORED : ZipEntry.DEFLATED;
-                    writeEntryWithMethod(zos, cos, name, mipmapIconBytes, method);
-                    zis.closeEntry();
-                    continue;
-                }
-
-                if (isLogoPng && logoIconBytes != null) {
-                    int method = (entry.getMethod() == ZipEntry.STORED) ? ZipEntry.STORED : ZipEntry.DEFLATED;
-                    writeEntryWithMethod(zos, cos, name, logoIconBytes, method);
-                    zis.closeEntry();
-                    continue;
-                }
-
-                if (isBackPng && backIconBytes != null) {
-                    int method = (entry.getMethod() == ZipEntry.STORED) ? ZipEntry.STORED : ZipEntry.DEFLATED;
-                    writeEntryWithMethod(zos, cos, name, backIconBytes, method);
+                    writeEntryWithMethod(zos, cos, name, iconBytes, method);
                     zis.closeEntry();
                     continue;
                 }
